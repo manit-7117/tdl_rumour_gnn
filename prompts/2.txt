@@ -1,0 +1,35 @@
+Add Phase 2 to my existing preprocess.py: BERT encoding and building PyG Data objects, then saving to disk.
+
+Assumptions already in place:
+- load_and_join() and build_user_vocab() exist and work
+- processed/user_vocab.json exists with {user_id_string: int_index}
+- processed/ directory exists
+
+Now add:
+
+1. bert_encode(text) function:
+   - Load bert-base-uncased tokenizer and model (frozen, eval mode, no_grad)
+   - Tokenize with truncation=True, max_length=128, padding="max_length"
+   - Return out.last_hidden_state[:, 0, :].squeeze(0)  → shape [768]
+   - Always call bert.eval() and wrap inference in torch.no_grad()
+
+2. build_data_object(sample, vocab) function:
+   - Node 0: tweet_vec = bert_encode(sample["text"]) → [768] float tensor
+   - Nodes 1..N: user_ids = [vocab.get(uid, 0) for uid in neighbors] → long tensor
+   - Edges: bidirectional asymmetric
+     - tweet(0)→user(i): edge weight = 1.0
+     - user(i)→tweet(0): edge weight = graph.txt float value
+   - If neighbors is empty: self-loop on node 0, edge_attr=[[1.0]], user_ids=empty tensor
+   - Return torch_geometric.data.Data(tweet_vec=..., user_ids=..., edge_index=..., edge_attr=..., y=tensor([label]))
+   - edge_attr shape must be [2*N, 1]
+
+3. Loop over ["train","dev","test"], build all Data objects, save each as processed/twitter15_{split}.pt
+
+4. After building, print shape checks for data_list[0]:
+   - d.tweet_vec.shape → [768]
+   - d.user_ids.shape  → [N]
+   - d.edge_index.shape → [2, 2*N]
+   - d.edge_attr.shape  → [2*N, 1]
+   - d.y               → tensor([label_int])
+
+Dependencies: transformers, torch, torch_geometric

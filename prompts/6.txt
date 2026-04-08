@@ -1,0 +1,34 @@
+Build explain.py that implements the full XAI pipeline for RumorGNN.
+
+Assume checkpoint/best.pt, processed/twitter15_test.pt, processed/user_vocab.json, and model.py all exist.
+
+1. extract_attention(model, data, device):
+   - Set batch manually: data.batch = torch.zeros(1+len(data.user_ids), dtype=torch.long, device=device)
+   - Call model(data, return_attn=True) under torch.no_grad()
+   - Return scores = alpha.squeeze(1).cpu()  → [total_nodes]
+   - tweet_score = scores[0], user_scores = scores[1:]
+
+2. rank_users(data, user_scores, vocab_inv):
+   - Sort user_scores descending
+   - For top 5: print user_id string, α score, corresponding edge_attr weight (user→tweet edge = index 2*i+1 in edge_attr)
+
+3. plot_explanation(data, scores, vocab_inv, pred_label):
+   - Build a networkx star graph (tweet=center, users=leaves)
+   - Node sizes proportional to α score (min size 200)
+   - Node colours mapped via plt.cm.RdYlGn_r to α values
+   - Label only top-3 nodes with their α score
+   - Add colorbar, title=f"Prediction: {pred_label}"
+   - Save as explanation.png (dpi=150)
+
+4. generate_explanation(data, scores, logits, vocab_inv):
+   - Print: PREDICTION, CONFIDENCE (softmax %), COVERAGE (known/total users), KEY ACTOR (highest α user), one-line natural language explanation sentence
+
+5. faithfulness_test(model, test_data, device):
+   - For each test sample: get top-α user and a random user
+   - For each: replace user_ids[drop_idx] with 0 (UNK), run forward, restore
+   - Compute macro F1 for drop-top vs drop-random
+   - Print both F1s and the gap (larger gap = attention is faithful XAI, not decoration)
+
+6. Run the full pipeline on test_data[42] as a demo, then run faithfulness_test on the full test set. Print all outputs.
+
+Dependencies: networkx, matplotlib, torch, sklearn

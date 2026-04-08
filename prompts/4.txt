@@ -1,0 +1,32 @@
+Build train.py that trains RumorGNN end-to-end with checkpointing.
+
+Assume:
+- processed/twitter15_train.pt, twitter15_dev.pt, twitter15_test.pt exist (lists of PyG Data objects)
+- processed/user_vocab.json exists
+- model.py with RumorGNN class exists
+- checkpoint/ directory exists
+
+Steps:
+
+1. Load data with torch_geometric.loader.DataLoader:
+   - train: batch_size=32, shuffle=True
+   - val/test: batch_size=64, shuffle=False
+
+2. Compute class weights with sklearn compute_class_weight("balanced", classes=[0,1,2,3], y=train_labels)
+   Use as weight= in nn.CrossEntropyLoss
+
+3. Instantiate RumorGNN(num_users=len(vocab)), send to device (cuda if available)
+
+4. Optimizer: AdamW(lr=1e-4, weight_decay=1e-5)
+   Scheduler: ReduceLROnPlateau(mode="max", patience=5, factor=0.5)
+
+5. Training loop for 100 epochs:
+   - Train: zero_grad → forward → loss → backward → clip_grad_norm_(model.parameters(), 1.0) → step
+   - Validate: model.eval(), no_grad, collect preds → macro F1 with sklearn
+   - scheduler.step(val_f1)
+   - Save checkpoint/best.pt only when val F1 improves
+   - Print: Epoch {n:03d} | loss {avg:.4f} | val_F1 {f1:.4f} [← best if new best]
+
+6. After training: load best.pt, run full_eval on test loader, print per-class classification_report (digits=4) + headline macro F1.
+
+Do NOT fine-tune BERT. Only RumorGNN parameters are trained.

@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Syne:wght@400;500;600;700&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d0d0f;--surface:#141418;--surface2:#1c1c22;
+  --border:#2a2a35;--border2:#363644;
+  --text:#e8e8f0;--muted:#6b6b80;--dim:#3a3a48;
+  --coral:#ff6b4a;--coral-dim:#2a1a14;
+  --teal:#00c98d;--teal-dim:#0a2018;
+  --purple:#8b7fff;--purple-dim:#1a1630;
+  --amber:#f5a623;--amber-dim:#241a08;
+  --blue:#4a9eff;--blue-dim:#0a1828;
+  --green:#5dd67a;--green-dim:#0a1e10;
+  --red:#ff4a6b;--red-dim:#2a0a14;
+}
+body{font-family:'Syne',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+.layout{display:flex;min-height:100vh}
+.sidebar{width:210px;min-width:210px;background:var(--surface);border-right:1px solid var(--border);padding:20px 0;position:sticky;top:0;height:100vh;overflow-y:auto}
+.sidebar-title{font-size:10px;font-weight:600;letter-spacing:0.12em;color:var(--muted);text-transform:uppercase;padding:0 18px 14px;border-bottom:1px solid var(--border);margin-bottom:10px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 18px;cursor:pointer;transition:all .15s;border-left:2px solid transparent;color:var(--muted)}
+.nav-item:hover{background:var(--surface2);color:var(--text)}
+.nav-item.active{color:var(--text);border-left-color:var(--coral);background:var(--surface2)}
+.nav-num{width:20px;height:20px;border-radius:50%;background:var(--dim);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex-shrink:0;transition:all .15s}
+.nav-item.active .nav-num{background:var(--coral);color:#fff}
+.nav-label{font-size:12px;font-weight:500}
+.main{flex:1;padding:32px 36px;max-width:840px;overflow-x:hidden}
+.phase-panel{display:none}.phase-panel.active{display:block}
+.phase-header{display:flex;align-items:center;gap:14px;margin-bottom:24px;padding-bottom:18px;border-bottom:1px solid var(--border)}
+.phase-badge{font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;padding:3px 10px;border-radius:20px;flex-shrink:0}
+.phase-title{font-size:20px;font-weight:700;color:var(--text)}
+.phase-sub{font-size:12px;color:var(--muted);margin-top:3px}
+.subtabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
+.stab{background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:5px 12px;font-size:11px;font-weight:600;color:var(--muted);cursor:pointer;transition:all .15s;font-family:'Syne',sans-serif;letter-spacing:0.02em}
+.stab:hover{border-color:var(--border2);color:var(--text)}
+.stab.active{background:var(--surface);border-color:var(--coral);color:var(--coral)}
+.subpanel{display:none}.subpanel.active{display:block}
+h2{font-size:15px;font-weight:600;color:var(--text);margin:22px 0 8px}
+h3{font-size:13px;font-weight:600;color:var(--text);margin:16px 0 5px}
+p{font-size:13px;color:var(--muted);line-height:1.8;margin-bottom:8px}
+pre{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:14px;font-family:'JetBrains Mono',monospace;font-size:11.5px;line-height:1.8;color:#c0c0d0;overflow-x:auto;margin:10px 0;white-space:pre-wrap}
+.note{border-left:3px solid var(--blue);background:var(--blue-dim);padding:10px 14px;border-radius:0 7px 7px 0;margin:10px 0;font-size:12px;color:#7ab0e0;line-height:1.7}
+.warn{border-left:3px solid var(--amber);background:var(--amber-dim);padding:10px 14px;border-radius:0 7px 7px 0;margin:10px 0;font-size:12px;color:#c89040;line-height:1.7}
+.good{border-left:3px solid var(--teal);background:var(--teal-dim);padding:10px 14px;border-radius:0 7px 7px 0;margin:10px 0;font-size:12px;color:#40b080;line-height:1.7}
+.bad{border-left:3px solid var(--red);background:var(--red-dim);padding:10px 14px;border-radius:0 7px 7px 0;margin:10px 0;font-size:12px;color:#e06070;line-height:1.7}
+.cards{display:flex;gap:10px;margin:12px 0;flex-wrap:wrap}
+.card{flex:1;min-width:150px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px 14px}
+.card-label{font-size:10px;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+.card-val{font-size:13px;font-weight:600;color:var(--text)}
+.card-sub{font-size:11px;color:var(--muted);margin-top:2px}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar">
+  <div class="sidebar-title">RumorGNN</div>
+  <div class="nav-item active" onclick="showPhase(0)"><div class="nav-num">1</div><div class="nav-label">Data loading</div></div>
+  <div class="nav-item" onclick="showPhase(1)"><div class="nav-num">2</div><div class="nav-label">Preprocessing</div></div>
+  <div class="nav-item" onclick="showPhase(2)"><div class="nav-num">3</div><div class="nav-label">Model</div></div>
+  <div class="nav-item" onclick="showPhase(3)"><div class="nav-num">4</div><div class="nav-label">Training</div></div>
+  <div class="nav-item" onclick="showPhase(4)"><div class="nav-num">5</div><div class="nav-label">Evaluation</div></div>
+  <div class="nav-item" onclick="showPhase(5)"><div class="nav-num">6</div><div class="nav-label">XAI</div></div>
+</nav>
+<main class="main">
+
+<!-- PHASE 1 -->
+<div class="phase-panel active" id="phase0">
+  <div class="phase-header">
+    <span class="phase-badge" style="background:var(--purple-dim);color:var(--purple)">Phase 1</span>
+    <div><div class="phase-title">Data loading</div><div class="phase-sub">File formats, joining on tweet_id, building user vocab</div></div>
+  </div>
+  <div class="subtabs">
+    <button class="stab active" onclick="showSub('p1',0)">1a — File formats</button>
+    <button class="stab" onclick="showSub('p1',1)">1b — The join</button>
+    <button class="stab" onclick="showSub('p1',2)">1c — User vocab</button>
+  </div>
+  <div id="p1-0" class="subpanel active">
+    <h2>What lives on disk</h2>
+    <p>Three file types. Each gives you part of the picture. None is useful alone.</p>
+    <h3>twitter15.train / .dev / .test</h3>
+    <pre>724703995147751424[TAB]american family association gets 500,000...[TAB]unverified
+358591089462099968[TAB]this week's top story: george zimmerman...[TAB]false
+
+Format:  tweet_id [TAB] tweet_text [TAB] label
+Labels:  true | false | unverified | non-rumor</pre>
+    <h3>twitter15_graph.txt</h3>
+    <pre>724703995147751424[TAB]24369345:0.0010[TAB]388105873:0.00002[TAB]14766953:0.0003
+358591089462099968[TAB]731019727:0.026[TAB]4783269650:0.0001[TAB]256300291:0.002
+
+Format:  tweet_id [TAB] userID:weight [TAB] userID:weight ...
+One row per tweet. weight = interaction strength from graph.txt</pre>
+    <div class="cards">
+      <div class="card"><div class="card-label">train file</div><div class="card-val">text + label</div><div class="card-sub">no graph</div></div>
+      <div class="card"><div class="card-label">graph file</div><div class="card-val">users + weights</div><div class="card-sub">no text, no label</div></div>
+      <div class="card"><div class="card-label">after join</div><div class="card-val">complete sample</div><div class="card-sub">text + graph + label</div></div>
+    </div>
+    <div class="note">Neither file is useful on its own. The join on tweet_id is the step that produces one complete training sample with everything the model needs.</div>
+  </div>
+  <div id="p1-1" class="subpanel">
+    <h2>The join — code and logic</h2>
+    <pre>def load_and_join(split_path, graph_path):
+    label_map = {"true":0,"false":1,"unverified":2,"non-rumor":3}
+
+    # 1. load text + labels
+    tweets = {}
+    with open(split_path) as f:
+        for line in f:
+            tid, text, label = line.strip().split("\t")
+            tweets[tid] = {"text":text, "label":label_map[label]}
+
+    # 2. load graph
+    graphs = {}
+    with open(graph_path) as f:
+        for line in f:
+            parts = line.strip().split()
+            tid = parts[0]
+            neighbors = {}
+            for pair in parts[1:]:
+                uid, w = pair.split(":")
+                neighbors[uid] = float(w)
+            graphs[tid] = neighbors
+
+    # 3. join — one complete record per tweet
+    samples = []
+    for tid, meta in tweets.items():
+        samples.append({
+            "id":        tid,
+            "text":      meta["text"],
+            "label":     meta["label"],
+            "neighbors": graphs.get(tid, {})   # {} if missing
+        })
+    return samples</pre>
+    <h3>Result — one joined sample</h3>
+    <pre>{
+  "id":    "724703995147751424",
+  "text":  "american family association gets 500,000...",
+  "label": 2,                        # unverified
+  "neighbors": {
+      "24369345":  0.0010,
+      "388105873": 0.00002,
+      "14766953":  0.0003
+  }
+}
+# This dict becomes one PyG Data object in Phase 2.</pre>
+    <div class="warn">Some tweet_ids in train have no entry in graph.txt — pruned during Yuan et al.'s preprocessing. <code>graphs.get(tid, {})</code> handles this. Missing graphs become a self-loop on the source node in Phase 2.</div>
+  </div>
+  <div id="p1-2" class="subpanel">
+    <h2>Building the global user vocabulary</h2>
+    <p>Scan every graph file, assign every unique user ID string a permanent integer index. Must happen BEFORE any Data objects are built.</p>
+    <pre>def build_user_vocab(graph_files):
+    vocab = {}
+    idx = 1   # 0 reserved for padding / unknown users
+    for path in graph_files:
+        with open(path) as f:
+            for line in f:
+                parts = line.strip().split()
+                for pair in parts[1:]:
+                    uid = pair.split(":")[0]
+                    if uid not in vocab:
+                        vocab[uid] = idx
+                        idx += 1
+    return vocab
+
+vocab = build_user_vocab([
+    "data/twitter15_graph.txt",
+    "data/twitter16_graph.txt"
+])
+import json
+json.dump(vocab, open("processed/user_vocab.json","w"))
+print(f"Unique users: {len(vocab)}")   # ~50,000-70,000</pre>
+    <div class="note">Include BOTH twitter15 and twitter16 graph files. A user appearing in both datasets must map to the same integer index everywhere — otherwise their trained embedding is never found at test time.</div>
+    <h3>Why index 0 is reserved</h3>
+    <pre>nn.Embedding(num_users+1, 64, padding_idx=0)
+
+Row 0 is the "unknown user" row — always a zero vector.
+Any user not in the vocab gets index 0 at test time.
+padding_idx=0 tells PyTorch: never update this row via backprop.
+It stays zero permanently — a safe, neutral fallback.</pre>
+  </div>
+</div>
+
+<!-- PHASE 2 -->
+<div class="phase-panel" id="phase1">
+  <div class="phase-header">
+    <span class="phase-badge" style="background:var(--teal-dim);color:var(--teal)">Phase 2</span>
+    <div><div class="phase-title">Preprocessing</div><div class="phase-sub">BERT encoding, building PyG Data objects, saving to disk</div></div>
+  </div>
+  <div class="subtabs">
+    <button class="stab active" onclick="showSub('p2',0)">2a — BERT encoding</button>
+    <button class="stab" onclick="showSub('p2',1)">2b — Node features</button>
+    <button class="stab" onclick="showSub('p2',2)">2c — Edges</button>
+    <button class="stab" onclick="showSub('p2',3)">2d — Data object</button>
+  </div>
+  <div id="p2-0" class="subpanel active">
+    <h2>Encoding the source tweet with BERT</h2>
+    <pre>from transformers import BertTokenizer, BertModel
+import torch
+
+tokenizer = BertTokenizer.from_pretrained("bert-base-uncased")
+bert = BertModel.from_pretrained("bert-base-uncased")
+bert.eval()   # freeze weights — no dropout, no gradient
+
+def bert_encode(text):
+    enc = tokenizer(text, return_tensors="pt",
+                    truncation=True, max_length=128,
+                    padding="max_length")
+    with torch.no_grad():
+        out = bert(**enc)
+    # last_hidden_state: [1, 128, 768]
+    # position 0 = [CLS] token = full-sentence summary
+    return out.last_hidden_state[:, 0, :].squeeze(0)  # [768]</pre>
+    <h3>What happens inside BERT</h3>
+    <pre>Input:  "american family association gets 500,000..."
+        ↓ tokeniser
+[CLS] american family association gets 500 , 000 ... [SEP] [PAD]...
+        ↓ 12 transformer layers (each token attends to all others)
+output.last_hidden_state  shape: [1, 128, 768]
+        ↓ extract position 0 (CLS token)
+tweet_vec                 shape: [768]
+
+The 768 numbers encode: topic, writing style,
+urgency markers, hedging language, factual anchoring.</pre>
+    <div class="warn">Always call <code>bert.eval()</code> and <code>torch.no_grad()</code>. Without this, BERT computes gradients for 110M parameters on every call — 10x more memory, 3x slower. You are not fine-tuning BERT here.</div>
+  </div>
+  <div id="p2-1" class="subpanel">
+    <h2>Node features — two types</h2>
+    <h3>Node 0 — source tweet</h3>
+    <pre>tweet_vec = bert_encode(sample["text"])   # [768]
+# Stored as a raw tensor in the Data object.
+# Precomputed once, never recomputed at training time.</pre>
+    <h3>Nodes 1..N — user nodes</h3>
+    <pre>user_ids = []
+for uid_string in sample["neighbors"].keys():
+    integer_idx = vocab.get(uid_string, 0)   # 0 if unknown
+    user_ids.append(integer_idx)
+
+user_ids_tensor = torch.tensor(user_ids, dtype=torch.long)  # [N]
+# Stored as INTEGER INDICES, not vectors.
+# Actual 64-dim vectors live in nn.Embedding inside the model.
+# Looked up at runtime during every forward pass.</pre>
+    <div class="cards">
+      <div class="card"><div class="card-label">tweet node stored as</div><div class="card-val">[768] float tensor</div><div class="card-sub">precomputed, fixed</div></div>
+      <div class="card"><div class="card-label">user nodes stored as</div><div class="card-val">int indices</div><div class="card-sub">vectors retrieved at runtime</div></div>
+    </div>
+    <div class="note">User vectors can't be precomputed because the embedding matrix is learned during training — it changes every batch. You can only store the index and look up the current value when the forward pass runs.</div>
+  </div>
+  <div id="p2-2" class="subpanel">
+    <h2>Building edge_index and edge_attr</h2>
+    <pre>Sample neighbors:
+  "24369345":  0.0010   → local node 1
+  "388105873": 0.00002  → local node 2
+  "14766953":  0.0003   → local node 3</pre>
+    <h3>Asymmetric bidirectional edges</h3>
+    <pre>edge_src, edge_dst, edge_w = [], [], []
+
+for local_idx, (uid, weight) in enumerate(neighbors.items(), 1):
+    # tweet(0) → user: uniform weight (tweet broadcasts equally)
+    edge_src.append(0);          edge_dst.append(local_idx)
+    edge_w.append(1.0)
+
+    # user → tweet(0): graph.txt weight (the real signal)
+    edge_src.append(local_idx);  edge_dst.append(0)
+    edge_w.append(weight)        # ← this float IS your edge_attr</pre>
+    <h3>Result tensors</h3>
+    <pre>edge_index = tensor([
+    [0,  1,  0,  2,  0,  3],   ← sources
+    [1,  0,  2,  0,  3,  0],   ← destinations
+])  # shape: [2, 6]
+
+edge_attr = tensor([
+    [1.00000],   # tweet→user1  (uniform)
+    [0.00100],   # user1→tweet  (from graph.txt)
+    [1.00000],   # tweet→user2
+    [0.00002],   # user2→tweet
+    [1.00000],   # tweet→user3
+    [0.00030],   # user3→tweet
+])  # shape: [6, 1]</pre>
+    <div class="note">The weight value comes directly from the number after the colon in graph.txt. <code>388105873:0.00002</code> → edge_attr = 0.00002. No transformation needed.</div>
+    <h3>Self-loop fallback for missing graphs</h3>
+    <pre>if len(neighbors) == 0:
+    edge_index = torch.tensor([[0],[0]], dtype=torch.long)
+    edge_attr  = torch.tensor([[1.0]], dtype=torch.float)
+    user_ids   = torch.tensor([], dtype=torch.long)
+# Model classifies from BERT vector alone for this sample.</pre>
+  </div>
+  <div id="p2-3" class="subpanel">
+    <h2>Assembling and saving</h2>
+    <pre>from torch_geometric.data import Data
+
+def build_data_object(sample, vocab):
+    neighbors = sample["neighbors"]
+    tweet_vec = bert_encode(sample["text"])
+    user_ids  = torch.tensor(
+        [vocab.get(uid,0) for uid in neighbors], dtype=torch.long)
+
+    edge_src, edge_dst, edge_w = [], [], []
+    for i,(uid,w) in enumerate(neighbors.items(),1):
+        edge_src+=[0,i]; edge_dst+=[i,0]; edge_w+=[1.0,w]
+    if not neighbors:
+        edge_src,edge_dst,edge_w=[0],[0],[1.0]
+
+    return Data(
+        tweet_vec  = tweet_vec,
+        user_ids   = user_ids,
+        edge_index = torch.tensor([edge_src,edge_dst],dtype=torch.long),
+        edge_attr  = torch.tensor(edge_w,dtype=torch.float).unsqueeze(1),
+        y          = torch.tensor([sample["label"]])
+    )
+
+# Build and save all splits
+for split in ["train","dev","test"]:
+    samples   = load_and_join(f"data/twitter15.{split}",
+                               "data/twitter15_graph.txt")
+    data_list = [build_data_object(s,vocab) for s in samples]
+    torch.save(data_list, f"processed/twitter15_{split}.pt")
+    print(f"{split}: {len(data_list)} graphs")</pre>
+    <h3>Verify before continuing</h3>
+    <pre>d = data_list[0]
+print(d.tweet_vec.shape)    # [768]
+print(d.user_ids.shape)     # [N_users]
+print(d.edge_index.shape)   # [2, 2*N_users]
+print(d.edge_attr.shape)    # [2*N_users, 1]
+print(d.y)                  # tensor([2])  ← label index</pre>
+    <div class="good">Run this verification after building. If shapes are wrong here, every downstream error will be confusing to debug. Fix it at the source.</div>
+  </div>
+</div>
+
+<!-- PHASE 3 -->
+<div class="phase-panel" id="phase2">
+  <div class="phase-header">
+    <span class="phase-badge" style="background:var(--coral-dim);color:var(--coral)">Phase 3</span>
+    <div><div class="phase-title">Model — RumorGNN</div><div class="phase-sub">Projection, weight-aware GAT, attention pooling, MLP classifier</div></div>
+  </div>
+  <div class="subtabs">
+    <button class="stab active" onclick="showSub('p3',0)">3a — Projection</button>
+    <button class="stab" onclick="showSub('p3',1)">3b — GAT layers</button>
+    <button class="stab" onclick="showSub('p3',2)">3c — Pooling</button>
+    <button class="stab" onclick="showSub('p3',3)">3d — Full model</button>
+  </div>
+  <div id="p3-0" class="subpanel active">
+    <h2>Projection — unifying two node types</h2>
+    <p>Tweet nodes are 768-dim. User nodes are 64-dim. GAT requires all nodes to share the same dimension. Two linear layers project both to 256-dim.</p>
+    <pre>self.user_emb   = nn.Embedding(num_users+1, 64, padding_idx=0)
+self.tweet_proj = nn.Sequential(nn.Linear(768,256),nn.ReLU(),nn.Dropout(0.3))
+self.user_proj  = nn.Sequential(nn.Linear(64, 256),nn.ReLU(),nn.Dropout(0.3))</pre>
+    <h3>During forward pass</h3>
+    <pre>u_raw = self.user_emb(data.user_ids)     # [N_users, 64]
+t     = self.tweet_proj(data.tweet_vec)  # [B, 768] → [B, 256]
+u     = self.user_proj(u_raw)            # [N_users, 64] → [N_users, 256]
+x     = torch.cat([t, u], dim=0)        # [B+N_users, 256]
+# tweet node is always index 0 within each graph</pre>
+    <h3>Why 256?</h3>
+    <pre>768→256: compresses BERT — removes redundancy from
+         general pretraining, keeps rumor-relevant features.
+64→256:  expands user embeddings — 64 avoids overfitting
+         on sparse user data; 256 matches tweet expressiveness
+         so GAT can meaningfully compare both node types.</pre>
+  </div>
+  <div id="p3-1" class="subpanel">
+    <h2>Weight-aware GAT layers</h2>
+    <p>Standard GAT ignores edge weights. Yours injects the graph.txt weight into the attention score — users who interacted more get higher attention before the model even learns anything.</p>
+    <h3>The modified attention formula</h3>
+    <pre>Standard GAT:
+  e_ij = LeakyReLU( a^T · [W·h_i || W·h_j] )
+
+Your GAT (edge_dim=1):
+  e_ij = LeakyReLU( a^T · [W·h_i || W·h_j || W_e·w_ij] )
+                                              ↑
+                                      weight from graph.txt
+  α_ij = softmax(e_ij)   — biased by interaction strength</pre>
+    <h3>Concrete numbers — one forward pass</h3>
+    <pre>tweet(0), user1(w=0.001), user2(w=0.00002), user3(w=0.0003)
+
+Raw scores: e_01=1.82  e_02=0.71  e_03=1.14
+After softmax:
+  α_01=0.58  α_02=0.15  α_03=0.27
+
+Updated tweet:  h0_new = 0.58·h1 + 0.15·h2 + 0.27·h3</pre>
+    <pre>self.gat1 = GATConv(256, 64,  heads=4, edge_dim=1, dropout=0.3)
+self.gat2 = GATConv(256, 256, heads=1, edge_dim=1, dropout=0.3)
+
+x = F.relu(self.gat1(x, edge_index, edge_attr))
+x = F.relu(self.gat2(x, edge_index, edge_attr))</pre>
+    <div class="note">Two layers: layer 1 gives each node its direct neighbours' info. Layer 2 gives it 2-hop context — the tweet node absorbs what users knew about it. Three or more layers causes oversmoothing on star graphs.</div>
+  </div>
+  <div id="p3-2" class="subpanel">
+    <h2>Attention pooling — N nodes → 1 vector</h2>
+    <p>After GAT you have one vector per node. You need one vector per graph. Attention pooling collapses them with a learnable importance score per node — and those scores are your XAI output.</p>
+    <pre>self.pool_attn = nn.Linear(256, 1)
+
+raw   = self.pool_attn(x)                         # [total_nodes, 1]
+alpha = scatter_softmax(raw, data.batch, dim=0)   # per-graph softmax
+g     = scatter_sum(alpha * x, data.batch, dim=0) # [B, 256]</pre>
+    <h3>Concrete example</h3>
+    <pre>pool_attn raw scores:
+  node0 (tweet): 0.31
+  node1 (user1): 1.47  ← highest
+  node2 (user2): 0.82
+  node3 (user3): 0.19
+
+After softmax (sum=1.0):
+  α0=0.12  α1=0.55  α2=0.26  α3=0.07
+
+Graph vector:
+  g = 0.12·h0 + 0.55·h1 + 0.26·h2 + 0.07·h3
+
+α1=0.55 ← this is your XAI signal.
+User1 drove this prediction.</pre>
+  </div>
+  <div id="p3-3" class="subpanel">
+    <h2>Full RumorGNN</h2>
+    <pre>import torch, torch.nn as nn, torch.nn.functional as F
+from torch_geometric.nn import GATConv
+from torch_scatter import scatter_softmax, scatter_sum
+
+class RumorGNN(nn.Module):
+    def __init__(self, num_users, bert_dim=768,
+                 user_dim=64, hidden=256, heads=4, num_classes=4):
+        super().__init__()
+        self.user_emb   = nn.Embedding(num_users+1,user_dim,padding_idx=0)
+        self.tweet_proj = nn.Sequential(
+            nn.Linear(bert_dim,hidden),nn.ReLU(),nn.Dropout(0.3))
+        self.user_proj  = nn.Sequential(
+            nn.Linear(user_dim,hidden),nn.ReLU(),nn.Dropout(0.3))
+        self.gat1       = GATConv(hidden,hidden//heads,
+                                  heads=heads,edge_dim=1,dropout=0.3)
+        self.gat2       = GATConv(hidden,hidden,
+                                  heads=1,edge_dim=1,dropout=0.3)
+        self.pool_attn  = nn.Linear(hidden,1)
+        self.classifier = nn.Sequential(
+            nn.Linear(hidden,128),nn.ReLU(),
+            nn.Dropout(0.3),nn.Linear(128,num_classes))
+
+    def forward(self, data, return_attn=False):
+        u = self.user_proj(self.user_emb(data.user_ids))
+        t = self.tweet_proj(data.tweet_vec)
+        x = torch.cat([t,u], dim=0)
+        x = F.relu(self.gat1(x,data.edge_index,data.edge_attr))
+        x = F.relu(self.gat2(x,data.edge_index,data.edge_attr))
+        raw   = self.pool_attn(x)
+        alpha = scatter_softmax(raw,data.batch,dim=0)
+        g     = scatter_sum(alpha*x,data.batch,dim=0)
+        logits = self.classifier(g)
+        if return_attn: return logits, alpha
+        return logits</pre>
+    <div class="good">The model is ~30 lines. All the complexity is in data prep and training config. Intentionally simple — that is what makes it interpretable.</div>
+  </div>
+</div>
+
+<!-- PHASE 4 -->
+<div class="phase-panel" id="phase3">
+  <div class="phase-header">
+    <span class="phase-badge" style="background:var(--amber-dim);color:var(--amber)">Phase 4</span>
+    <div><div class="phase-title">Training</div><div class="phase-sub">DataLoader, loss, optimizer, training loop, checkpointing</div></div>
+  </div>
+  <div class="subtabs">
+    <button class="stab active" onclick="showSub('p4',0)">4a — DataLoader</button>
+    <button class="stab" onclick="showSub('p4',1)">4b — Loss + optimizer</button>
+    <button class="stab" onclick="showSub('p4',2)">4c — Training loop</button>
+    <button class="stab" onclick="showSub('p4',3)">4d — What to monitor</button>
+  </div>
+  <div id="p4-0" class="subpanel active">
+    <h2>Loading data and batching</h2>
+    <pre>from torch_geometric.loader import DataLoader
+
+train_data = torch.load("processed/twitter15_train.pt")
+val_data   = torch.load("processed/twitter15_dev.pt")
+test_data  = torch.load("processed/twitter15_test.pt")
+
+train_loader = DataLoader(train_data, batch_size=32, shuffle=True)
+val_loader   = DataLoader(val_data,   batch_size=64, shuffle=False)
+test_loader  = DataLoader(test_data,  batch_size=64, shuffle=False)</pre>
+    <h3>What PyG adds automatically — the batch tensor</h3>
+    <pre>32 graphs packed into one large disconnected graph.
+PyG creates batch.batch automatically:
+
+batch.batch = [0,0,0,0, 1,1,1, 2,2,2,2,2, ...]
+               g0 nodes  g1     graph 2
+
+batch.y     = [2, 0, 1, ...]   shape [32] — one label per graph
+
+scatter_softmax uses batch.batch to normalise α scores
+within each graph independently, not across the batch.</pre>
+  </div>
+  <div id="p4-1" class="subpanel">
+    <h2>Loss function and optimizer</h2>
+    <h3>Class-weighted cross-entropy</h3>
+    <pre>from sklearn.utils.class_weight import compute_class_weight
+import numpy as np
+
+train_labels = [d.y.item() for d in train_data]
+weights = compute_class_weight(
+    "balanced", classes=np.array([0,1,2,3]),
+    y=np.array(train_labels))
+# e.g. [1.2, 1.8, 1.1, 0.6]
+# false+unverified upweighted, non-rumor downweighted
+
+weight_tensor = torch.tensor(weights,dtype=torch.float).to(device)
+criterion = nn.CrossEntropyLoss(weight=weight_tensor)</pre>
+    <h3>Optimizer and scheduler</h3>
+    <pre>optimizer = torch.optim.AdamW(
+    model.parameters(), lr=1e-4, weight_decay=1e-5)
+
+scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+    optimizer, mode="max", patience=5, factor=0.5)</pre>
+    <div class="warn">Do not use lr=1e-3 for GNNs. GAT attention parameters are sensitive to large early updates and will diverge. Start at 1e-4 and let the scheduler reduce from there.</div>
+  </div>
+  <div id="p4-2" class="subpanel">
+    <h2>The training loop</h2>
+    <pre>import json
+from sklearn.metrics import f1_score
+
+vocab = json.load(open("processed/user_vocab.json"))
+model = RumorGNN(num_users=len(vocab)).to(device)
+best_val_f1, best_epoch = 0, 0
+
+for epoch in range(100):
+    # ── TRAIN ────────────────────────────────────────
+    model.train()
+    total_loss = 0
+    for batch in train_loader:
+        batch = batch.to(device)
+        optimizer.zero_grad()
+        logits = model(batch)
+        loss   = criterion(logits, batch.y)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        optimizer.step()
+        total_loss += loss.item()
+
+    # ── VALIDATE ─────────────────────────────────────
+    model.eval()
+    preds, labels = [], []
+    with torch.no_grad():
+        for batch in val_loader:
+            batch = batch.to(device)
+            preds.extend(model(batch).argmax(1).cpu().tolist())
+            labels.extend(batch.y.cpu().tolist())
+
+    val_f1 = f1_score(labels, preds, average="macro")
+    scheduler.step(val_f1)
+
+    if val_f1 > best_val_f1:
+        best_val_f1 = val_f1
+        best_epoch  = epoch
+        torch.save(model.state_dict(), "checkpoint/best.pt")
+
+    print(f"Epoch {epoch:03d} | loss {total_loss/len(train_loader):.4f}"
+          f" | val_F1 {val_f1:.4f}"
+          + (" ← best" if epoch==best_epoch else ""))</pre>
+    <div class="note"><code>clip_grad_norm_(model.parameters(), 1.0)</code> — prevents GAT attention parameters from receiving huge destabilising updates. Do not remove it.</div>
+  </div>
+  <div id="p4-3" class="subpanel">
+    <h2>What to monitor</h2>
+    <h3>Healthy training</h3>
+    <pre>Epoch 000 | loss 1.382 | val_F1 0.312
+Epoch 010 | loss 0.983 | val_F1 0.553
+Epoch 020 | loss 0.744 | val_F1 0.681
+Epoch 040 | loss 0.520 | val_F1 0.782 ← best
+Epoch 060 | loss 0.423 | val_F1 0.801 ← new best (scheduler kicked in)
+Epoch 080 | loss 0.390 | val_F1 0.799
+Epoch 100 | loss 0.371 | val_F1 0.797</pre>
+    <h3>Warning signs</h3>
+    <pre>val_F1 stuck at ~0.25 after epoch 10
+  → model predicts one class only
+  → check class weights are applied correctly
+
+loss → NaN
+  → lr too high → reduce to 5e-5
+
+val_F1 << train_F1 after epoch 30
+  → overfitting → increase dropout 0.3→0.5
+
+loss not moving after epoch 5
+  → data loading bug or lr too low</pre>
+    <div class="good">Save checkpoint only when val F1 improves, not every epoch. The best checkpoint — not the final epoch — is what you load for evaluation.</div>
+  </div>
+</div>
+
+<!-- PHASE 5 -->
+<div class="phase-panel" id="phase4">
+  <div class="phase-header">
+    <span class="phase-badge" style="background:var(--green-dim);color:var(--green)">Phase 5</span>
+    <div><div class="phase-title">Evaluation</div><div class="phase-sub">Metrics, baselines, ablation study, results table</div></div>
+  </div>
+  <div class="subtabs">
+    <button class="stab active" onclick="showSub('p5',0)">5a — Metrics</button>
+    <button class="stab" onclick="showSub('p5',1)">5b — Baselines</button>
+    <button class="stab" onclick="showSub('p5',2)">5c — Ablation</button>
+    <button class="stab" onclick="showSub('p5',3)">5d — Results table</button>
+  </div>
+  <div id="p5-0" class="subpanel active">
+    <h2>What to report</h2>
+    <pre>from sklearn.metrics import classification_report, f1_score
+
+def full_eval(model, loader, device):
+    model.eval()
+    preds, labels = [], []
+    with torch.no_grad():
+        for batch in loader:
+            batch = batch.to(device)
+            preds.extend(model(batch).argmax(1).cpu().tolist())
+            labels.extend(batch.y.cpu().tolist())
+    names = ["true","false","unverified","non-rumor"]
+    print(classification_report(labels,preds,target_names=names,digits=4))
+    return f1_score(labels,preds,average="macro")</pre>
+    <h3>Example output</h3>
+    <pre>              precision  recall   f1-score  support
+true           0.8821    0.8934    0.8877      372
+false          0.8654    0.8712    0.8683      401
+unverified     0.7923    0.7801    0.7861      298
+non-rumor      0.9102    0.9044    0.9073      511
+
+macro avg      0.8625    0.8623    0.8624     1582</pre>
+    <div class="note">Headline number = macro F1 = 0.8624. This is the standard metric in every rumor detection paper. Report it for both Twitter15 and Twitter16 separately.</div>
+  </div>
+  <div id="p5-1" class="subpanel">
+    <h2>Three baselines to implement</h2>
+    <h3>BERT only — does the graph help at all?</h3>
+    <pre>class BERTOnly(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.clf = nn.Sequential(
+            nn.Linear(768,256),nn.ReLU(),nn.Dropout(0.3),nn.Linear(256,4))
+    def forward(self, data):
+        return self.clf(data.tweet_vec)
+# Expected macro F1: ~0.80-0.83</pre>
+    <h3>GCN — does weight-aware attention help?</h3>
+    <pre>from torch_geometric.nn import GCNConv
+class GCNBaseline(nn.Module):
+    # Same as RumorGNN but replace GATConv with GCNConv
+    # GCNConv ignores edge_attr entirely
+    # Expected macro F1: ~0.83-0.85</pre>
+    <h3>BiLSTM — classic NLP baseline</h3>
+    <pre>class BiLSTMBaseline(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.lstm = nn.LSTM(768,128,bidirectional=True,batch_first=True)
+        self.clf  = nn.Linear(256,4)
+    def forward(self, data):
+        _,(h,_) = self.lstm(data.tweet_vec.unsqueeze(1))
+        return self.clf(torch.cat([h[0],h[1]],dim=1))
+# Expected macro F1: ~0.74-0.78</pre>
+  </div>
+  <div id="p5-2" class="subpanel">
+    <h2>Ablation study</h2>
+    <p>Remove one component at a time to prove each part contributes. This is what turns a project into a paper.</p>
+    <pre>Variant                      What is removed
+─────────────────────────────────────────────────────────
+RumorGNN (full)              nothing — baseline
+RumorGNN - edge weights      all edge_attr set to 1.0
+RumorGNN - user embeddings   user_emb replaced with random fixed
+RumorGNN - 2nd GAT layer     gat2 removed, pool after gat1
+RumorGNN - attention pooling mean pooling instead of weighted</pre>
+    <div class="note">Each ablation removes exactly one thing. A significant F1 drop justifies that component. If F1 barely changes, either remove that component or explain why it helps in ways F1 doesn't capture.</div>
+  </div>
+  <div id="p5-3" class="subpanel">
+    <h2>Expected results table</h2>
+    <pre>Table 1: Macro F1 on Twitter15 and Twitter16
+
+Model                        T15      T16
+──────────────────────────────────────────
+BiLSTM                      0.762    0.748
+BERT only                   0.821    0.809
+GCN (no weights)            0.843    0.831
+──────────────────────────────────────────
+RumorGNN - edge weights     0.851    0.839
+RumorGNN - user emb         0.838    0.826
+RumorGNN - 2nd GAT layer    0.856    0.844
+RumorGNN - attn pooling     0.858    0.847
+──────────────────────────────────────────
+RumorGNN (full)             0.871    0.859   ← yours
+
+Key paper takeaways:
+  +5.0% over BERT only    → graph structure matters
+  +2.8% over GCN          → edge weights matter
+  Each ablation < full    → all components justified</pre>
+  </div>
+</div>
+
+<!-- PHASE 6 -->
+<div class="phase-panel" id="phase5">
+  <div class="phase-header">
+    <span class="phase-badge" style="background:var(--purple-dim);color:var(--purple)">Phase 6</span>
+    <div><div class="phase-title">Explainability (XAI)</div><div class="phase-sub">Extracting α scores, graph visualisation, faithfulness test</div></div>
+  </div>
+  <div class="subtabs">
+    <button class="stab active" onclick="showSub('p6',0)">6a — Extracting α</button>
+    <button class="stab" onclick="showSub('p6',1)">6b — Visualisation</button>
+    <button class="stab" onclick="showSub('p6',2)">6c — Explanation</button>
+    <button class="stab" onclick="showSub('p6',3)">6d — Faithfulness test</button>
+  </div>
+  <div id="p6-0" class="subpanel active">
+    <h2>Extracting attention scores at inference</h2>
+    <pre>model.eval()
+model.load_state_dict(torch.load("checkpoint/best.pt"))
+
+data = test_data[42].to(device)
+# Add batch tensor manually for single-graph inference
+n_nodes = 1 + len(data.user_ids)   # tweet + users
+data.batch = torch.zeros(n_nodes, dtype=torch.long, device=device)
+
+with torch.no_grad():
+    logits, alpha = model(data, return_attn=True)
+
+# alpha: [total_nodes, 1]
+scores      = alpha.squeeze(1).cpu()     # [total_nodes]
+tweet_score = scores[0].item()           # source tweet node
+user_scores = scores[1:].tolist()        # one per user</pre>
+    <h3>Ranking users by importance</h3>
+    <pre>import json
+vocab_inv = {v:k for k,v in
+             json.load(open("processed/user_vocab.json")).items()}
+
+ranked = sorted(enumerate(user_scores),
+                key=lambda x:x[1], reverse=True)
+
+for local_idx, score in ranked[:5]:
+    uid = vocab_inv.get(data.user_ids[local_idx].item(), "unknown")
+    w   = data.edge_attr[2*local_idx+1].item()   # user→tweet weight
+    print(f"{uid:<20} α={score:.4f}  w={w:.5f}")</pre>
+    <pre>User_8821044         α=0.5512  w=0.00872
+User_24369345        α=0.2341  w=0.00103
+User_388105873       α=0.1204  w=0.00031
+User_14766953        α=0.0681  w=0.00008</pre>
+  </div>
+  <div id="p6-1" class="subpanel">
+    <h2>Graph visualisation</h2>
+    <pre>import networkx as nx
+import matplotlib.pyplot as plt
+
+def plot_explanation(data, scores, vocab_inv, pred_label):
+    G = nx.Graph()
+    G.add_node(0, score=scores[0].item())
+    for i,uid_idx in enumerate(data.user_ids.tolist()):
+        uid = vocab_inv.get(uid_idx, f"u{uid_idx}")
+        G.add_node(i+1, score=scores[i+1].item(), label=uid)
+        G.add_edge(0, i+1)
+
+    pos    = nx.spring_layout(G, seed=42, k=2.0)
+    s_vals = [G.nodes[n]["score"] for n in G.nodes]
+    sizes  = [max(200, v*8000) for v in s_vals]
+
+    fig, ax = plt.subplots(figsize=(9,6))
+    nx.draw_networkx_edges(G,pos,ax=ax,edge_color="#333",width=1.2)
+    sc = nx.draw_networkx_nodes(G,pos,ax=ax,
+        node_size=sizes, node_color=s_vals,
+        cmap=plt.cm.RdYlGn_r, vmin=0, vmax=max(s_vals))
+
+    # Label top-3 nodes only
+    top3 = sorted(G.nodes,key=lambda n:G.nodes[n]["score"],reverse=True)[:3]
+    nx.draw_networkx_labels(G,pos,
+        {n:f"α={G.nodes[n]['score']:.3f}" for n in top3},
+        font_size=8, font_color="white")
+
+    plt.colorbar(sc, ax=ax, label="Attention α")
+    ax.set_title(f"Prediction: {pred_label}", fontsize=12)
+    plt.savefig("explanation.png", dpi=150, bbox_inches="tight")</pre>
+  </div>
+  <div id="p6-2" class="subpanel">
+    <h2>Human-readable explanation</h2>
+    <pre>def generate_explanation(data, scores, logits, vocab_inv):
+    names = ["true","false","unverified","non-rumor"]
+    probs = torch.softmax(logits,dim=1).squeeze()
+    pred  = probs.argmax().item()
+    conf  = probs[pred].item()
+
+    user_scores = scores[1:]
+    top_idx = user_scores.argmax().item()
+    top_uid = vocab_inv.get(data.user_ids[top_idx].item(),"unknown")
+    top_a   = user_scores[top_idx].item()
+
+    known   = sum(1 for uid in data.user_ids.tolist() if uid>0)
+    total   = len(data.user_ids)
+
+    print(f"PREDICTION   : {names[pred].upper()}")
+    print(f"CONFIDENCE   : {conf:.1%}")
+    print(f"COVERAGE     : {known}/{total} users known to model")
+    print(f"KEY ACTOR    : {top_uid}  (α={top_a:.4f})")
+    print(f"EXPLANATION  : Model flagged as {names[pred].upper()} "
+          f"because {top_uid} showed the highest engagement signal. "
+          f"This user's pattern matches {names[pred]}-labeled "
+          f"graphs seen during training.")</pre>
+    <pre>PREDICTION   : FALSE
+CONFIDENCE   : 91.4%
+COVERAGE     : 5/5 users known to model
+KEY ACTOR    : User_8821044  (α=0.5512)
+EXPLANATION  : Model flagged as FALSE because User_8821044
+               showed the highest engagement signal. This
+               user's pattern matches false-labeled graphs
+               seen during training.</pre>
+  </div>
+  <div id="p6-3" class="subpanel">
+    <h2>Faithfulness test — proving attention is meaningful</h2>
+    <p>Remove the highest-α node and check if F1 drops more than removing a random node. If yes, your attention scores are genuinely discriminative — not decoration.</p>
+    <pre>def faithfulness_test(model, test_data, device):
+    drop_top_preds, drop_rand_preds, labels = [], [], []
+
+    for data in test_data:
+        data = data.to(device)
+        n_nodes = 1 + len(data.user_ids)
+        data.batch = torch.zeros(n_nodes,dtype=torch.long,device=device)
+
+        with torch.no_grad():
+            logits, alpha = model(data, return_attn=True)
+
+        scores   = alpha.squeeze(1)
+        top_user = scores[1:].argmax().item()         # highest α
+        rand_user = torch.randint(0,len(data.user_ids),(1,)).item()
+
+        for drop_idx, pred_list in [(top_user,drop_top_preds),
+                                     (rand_user,drop_rand_preds)]:
+            backup = data.user_ids[drop_idx].clone()
+            data.user_ids[drop_idx] = 0            # replace with UNK
+            with torch.no_grad():
+                p = model(data).argmax(1).item()
+            pred_list.append(p)
+            data.user_ids[drop_idx] = backup
+
+        labels.append(data.y.item())
+
+    f1_drop_top  = f1_score(labels,drop_top_preds, average="macro")
+    f1_drop_rand = f1_score(labels,drop_rand_preds,average="macro")
+    print(f"F1 after removing top-α user:    {f1_drop_top:.4f}")
+    print(f"F1 after removing random user:   {f1_drop_rand:.4f}")
+    print(f"Gap (faithfulness signal):       {f1_drop_rand-f1_drop_top:.4f}")
+    # Larger gap = attention scores are more meaningful</pre>
+    <div class="good">If removing top-α drops F1 significantly more than removing a random node, your XAI is faithful — the model genuinely relies on those nodes to make its decision. This is the strongest result you can report for the XAI section.</div>
+  </div>
+</div>
+
+</main>
+</div>
+
+<script>
+function showPhase(i){
+  document.querySelectorAll('.phase-panel').forEach((p,j)=>p.classList.toggle('active',i===j));
+  document.querySelectorAll('.nav-item').forEach((b,j)=>b.classList.toggle('active',i===j));
+}
+function showSub(prefix,i){
+  const panel=document.getElementById(`${prefix}-${i}`);
+  if(!panel)return;
+  panel.closest('.phase-panel').querySelectorAll(`[id^="${prefix}-"]`)
+    .forEach((p,j)=>p.classList.toggle('active',i===j));
+  panel.closest('.phase-panel').querySelectorAll('.stab')
+    .forEach((b,j)=>b.classList.toggle('active',i===j));
+}
+</script>
+</body>
+</html>
