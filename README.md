@@ -1,50 +1,76 @@
 # RumorGNN Mini Project
 
-This project prepares Twitter15/Twitter16 rumor data and builds phase-2 graph data objects for RumorGNN-style experiments.
+This project now supports two separate preprocessing pipelines:
 
-## Project scripts
+1. Twitter15/Twitter16 rumor dataset pipeline.
+2. UPFD (FakeNewsNet-derived) pipeline using `torch_geometric.datasets.UPFD`.
 
-- `download_dataset.py`: downloads and copies required dataset files into `data/`.
-- `preprocess.py`: joins split files with graph neighbors and builds user vocabulary.
-- `build_phase2_data.py`: encodes tweet text with BERT and builds PyG `Data` objects.
-- `inspect_phase2_data.py`: inspects saved `.pt` graph data and exports previews.
+## Current folder layout
+
+### Data folders
+
+- `data/twitter15_16/`: Twitter15/Twitter16 split files and graph files.
+- `data/UPFD/`: UPFD raw and processed cache used by PyG.
+
+### Processed output folders
+
+- `processed/twitter15_16/`: joined Twitter JSON files, vocab, `.pt`, and preview JSON.
+- `processed/fakenewsnet/politifact/`: UPFD politifact `.pt`, full JSON, preview JSON.
+- `processed/fakenewsnet/gossipcop/`: UPFD gossipcop `.pt`, full JSON, preview JSON.
+
+### Script folders
+
+- `twitter processing/`
+  - `download_dataset.py`
+  - `preprocess.py`
+  - `build_phase2_data.py`
+  - `inspect_phase2_data.py`
+- `fakenewsnet processing/`
+  - `preprocess_upfd.py`
 
 ## Setup
 
 1. Create and activate a virtual environment.
-2. Install dependencies:
+2. Install base dependencies:
 
-   ```bash
-   pip install -r requirements.txt
-   ```
+```bash
+pip install -r requirements.txt
+```
 
-## Typical workflow
+3. Install SciPy (required by PyG UPFD processing):
 
-1. Download dataset files:
+```bash
+pip install scipy
+```
 
-   ```bash
-   python download_dataset.py
-   ```
+## Twitter15/16 workflow
 
-2. Run phase-1 preprocessing:
+Run from project root:
 
-   ```bash
-   python preprocess.py
-   ```
+```bash
+python "twitter processing/download_dataset.py"
+python "twitter processing/preprocess.py"
+python "twitter processing/build_phase2_data.py"
+python "twitter processing/inspect_phase2_data.py" --pt-file "processed/twitter15_16/twitter15_train.pt" --samples 2
+```
 
-3. Build phase-2 graph tensors:
+## UPFD workflow (politifact + gossipcop)
 
-   ```bash
-   python build_phase2_data.py
-   ```
+Run from project root:
 
-4. Inspect generated tensors (optional):
+```bash
+python "fakenewsnet processing/preprocess_upfd.py"
+```
 
-   ```bash
-   python inspect_phase2_data.py --pt-file processed/twitter15_train.pt --samples 2
-   ```
+This script:
+
+1. Loads UPFD split data from `data/UPFD/<dataset>/raw`.
+2. Converts tree graphs to your Star Graph format.
+3. Saves `.pt` graph lists for training.
+4. Saves full JSON and preview JSON for inspection.
+5. Processes both datasets (`politifact`, `gossipcop`) across `train`, `val`, `test`.
 
 ## Notes
 
-- Large dataset and generated files are ignored via `.gitignore`.
-- Use Python 3.10+ for best compatibility.
+- `.gitignore` excludes large/generated folders: `data/`, `processed/`, and `upfd_data/`.
+- If PyG download links fail, manually place UPFD raw files under `data/UPFD/<dataset>/raw`.
