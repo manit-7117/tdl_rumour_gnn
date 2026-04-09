@@ -11,9 +11,12 @@ LABEL_MAP = {
 
 DATASET_REPO_URL = "https://github.com/OwenLeng/rumor-detection-include-twitter15-twitter16data-.git"
 
-PROJECT_ROOT = Path(__file__).resolve().parent
-DATA_DIR = PROJECT_ROOT / "data"
-PROCESSED_DIR = PROJECT_ROOT / "processed"
+SCRIPT_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = SCRIPT_DIR.parent
+DATA_ROOT_DIR = PROJECT_ROOT / "data"
+DATA_DIR = DATA_ROOT_DIR / "twitter15_16"
+PROCESSED_ROOT_DIR = PROJECT_ROOT / "processed"
+PROCESSED_DIR = PROCESSED_ROOT_DIR / "twitter15_16"
 
 REQUIRED_DATA_FILES = [
     "twitter15.train",
@@ -34,7 +37,7 @@ def _validate_required_files(data_dir):
     if missing_files:
         missing_text = ", ".join(missing_files)
         raise FileNotFoundError(
-            "Missing dataset files under data/: "
+            "Missing dataset files under data/twitter15_16/: "
             f"{missing_text}. Run download_dataset.py first."
         )
 

@@ -6,8 +6,9 @@ from pathlib import Path
 
 DATASET_REPO_URL = "https://github.com/OwenLeng/rumor-detection-include-twitter15-twitter16data-.git"
 
-PROJECT_ROOT = Path(__file__).resolve().parent
-DATA_DIR = PROJECT_ROOT / "data"
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DATA_ROOT_DIR = PROJECT_ROOT / "data"
+DATA_DIR = DATA_ROOT_DIR / "twitter15_16"
 
 REQUIRED_DATA_FILES = [
     "twitter15.train",
@@ -48,14 +49,14 @@ def _copy_required_files_from_repo(repo_root, data_dir):
 
 
 def download_dataset(data_dir):
-    """Download dataset repository and ensure required files exist under data/."""
+    """Download dataset repository and ensure required files exist under data/twitter15_16/."""
     data_dir.mkdir(parents=True, exist_ok=True)
 
     already_present = [
         filename for filename in REQUIRED_DATA_FILES if (data_dir / filename).exists()
     ]
     if len(already_present) == len(REQUIRED_DATA_FILES):
-        print("All required dataset files already exist under data/.")
+        print("All required dataset files already exist under data/twitter15_16/.")
         return
 
     missing_before = [
@@ -98,10 +99,10 @@ def download_dataset(data_dir):
         missing_text = ", ".join(missing_after_copy)
         raise RuntimeError(
             "Could not locate required files in cloned repository: "
-            f"{missing_text}. Please place them manually under data/."
+            f"{missing_text}. Please place them manually under data/twitter15_16/."
         )
 
-    print("Dataset files are now available under data/.")
+    print("Dataset files are now available under data/twitter15_16/.")
 
 
 def main():
