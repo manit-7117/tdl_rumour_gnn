@@ -76,7 +76,7 @@ def _sample_summary(data_obj, idx, max_values=10):
     }
 
 
-def inspect_pt_file(pt_path, samples=2, max_values=10, output_json=None):
+def inspect_pt_file(pt_path, samples=2, max_values=10):
     if not pt_path.exists():
         raise FileNotFoundError(f"PT file not found: {pt_path}")
 
@@ -87,17 +87,9 @@ def inspect_pt_file(pt_path, samples=2, max_values=10, output_json=None):
 
     print(f"Loaded {len(data_list)} Data objects from {pt_path}")
 
-    summaries = []
     for idx, data_obj in enumerate(data_list[:samples]):
         summary = _sample_summary(data_obj, idx, max_values=max_values)
-        summaries.append(summary)
         print(json.dumps(summary, indent=2))
-
-    if output_json is not None:
-        output_json.parent.mkdir(parents=True, exist_ok=True)
-        with output_json.open("w", encoding="utf-8") as handle:
-            json.dump(summaries, handle, indent=2)
-        print(f"Wrote inspection preview to {output_json}")
 
 
 def main():
@@ -106,8 +98,11 @@ def main():
     )
     parser.add_argument(
         "--pt-file",
-        default=str(PROCESSED_DIR / "twitter15_train.pt"),
-        help="Path to .pt file containing list[Data]",
+        default="",
+        help=(
+            "Path to .pt file containing list[Data]. "
+            "If omitted, inspects twitter15_train.pt and twitter15_dev.pt."
+        ),
     )
     parser.add_argument(
         "--samples",
@@ -121,21 +116,23 @@ def main():
         default=10,
         help="Max flattened tensor values to show per field",
     )
-    parser.add_argument(
-        "--output-json",
-        default="",
-        help="Optional path to save printed summaries as JSON",
-    )
 
     args = parser.parse_args()
 
-    output_json = Path(args.output_json) if args.output_json else None
-    inspect_pt_file(
-        pt_path=Path(args.pt_file),
-        samples=args.samples,
-        max_values=args.max_values,
-        output_json=output_json,
-    )
+    if args.pt_file:
+        pt_paths = [Path(args.pt_file)]
+    else:
+        pt_paths = [
+            PROCESSED_DIR / "twitter15_train.pt",
+            PROCESSED_DIR / "twitter15_dev.pt",
+        ]
+
+    for pt_path in pt_paths:
+        inspect_pt_file(
+            pt_path=pt_path,
+            samples=args.samples,
+            max_values=args.max_values,
+        )
 
 
 if __name__ == "__main__":

@@ -30,7 +30,6 @@ Thumbs.db
 
 # Dataset and generated outputs
 data/
-processed/
 upfd_data/
 
 # Model and cache files
