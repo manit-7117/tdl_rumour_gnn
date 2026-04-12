@@ -1,5 +1,6 @@
 import json
 import sys
+import argparse
 from pathlib import Path
 
 import torch
@@ -173,13 +174,13 @@ def _load_vocab(vocab_path):
         return json.load(handle)
 
 
-def _print_shape_check(data_list, split_name):
+def _print_shape_check(data_list, dataset_name, split_name):
     if not data_list:
-        print(f"No data objects built for {split_name}.")
+        print(f"No data objects built for {dataset_name}.{split_name}.")
         return
 
     d = data_list[0]
-    print(f"Shape check for twitter15.{split_name} (first sample):")
+    print(f"Shape check for {dataset_name}.{split_name} (first sample):")
     print(f"  d.tweet_vec.shape: {tuple(d.tweet_vec.shape)}")
     print(f"  d.user_ids.shape:  {tuple(d.user_ids.shape)}")
     print(f"  d.edge_index.shape:{tuple(d.edge_index.shape)}")
@@ -255,44 +256,75 @@ def _build_preview_record(data_obj, idx, max_values=10):
     }
 
 
-def _save_preview_json(data_list, split_name, max_samples=2, max_values=10):
+def _save_preview_json(data_list, dataset_name, split_name, max_samples=2, max_values=10):
     preview_records = []
     for idx, data_obj in enumerate(data_list[:max_samples]):
         preview_records.append(_build_preview_record(data_obj, idx, max_values=max_values))
 
-    preview_path = PROCESSED_DIR / f"twitter15_{split_name}_preview.json"
+    preview_path = PROCESSED_DIR / f"{dataset_name}_{split_name}_preview.json"
     with preview_path.open("w", encoding="utf-8") as handle:
         json.dump(preview_records, handle, indent=2)
     print(f"Saved preview json: {preview_path}")
 
 
+def parse_args():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--datasets",
+        nargs="+",
+        default=["twitter15", "twitter16"],
+        choices=["twitter15", "twitter16"],
+        help="Which datasets to process.",
+    )
+    parser.add_argument(
+        "--splits",
+        nargs="+",
+        default=["train", "dev", "test"],
+        choices=["train", "dev", "test"],
+        help="Which splits to process.",
+    )
+    return parser.parse_args()
+
+
 def main():
+    args = parse_args()
+
     vocab_path = PROCESSED_DIR / "user_vocab.json"
     vocab = _load_vocab(vocab_path)
 
-    twitter15_graph = DATA_DIR / "twitter15_graph.txt"
+    graph_files = {
+        "twitter15": DATA_DIR / "twitter15_graph.txt",
+        "twitter16": DATA_DIR / "twitter16_graph.txt",
+    }
 
-    for split in ("train", "dev", "test"):
-        split_path = DATA_DIR / f"twitter15.{split}"
-        samples = load_and_join(split_path, twitter15_graph)
+    for dataset_name in args.datasets:
+        graph_path = graph_files[dataset_name]
+        for split in args.splits:
+            split_path = DATA_DIR / f"{dataset_name}.{split}"
+            samples = load_and_join(split_path, graph_path)
 
-        data_list = [build_data_object(sample, vocab) for sample in samples]
+            data_list = [build_data_object(sample, vocab) for sample in samples]
 
-        for idx, data_obj in enumerate(data_list):
-            _validate_data_object_structure(data_obj, sample_index=idx, split_name=split)
+            for idx, data_obj in enumerate(data_list):
+                _validate_data_object_structure(
+                    data_obj,
+                    sample_index=idx,
+                    split_name=f"{dataset_name}.{split}",
+                )
 
-        out_path = PROCESSED_DIR / f"twitter15_{split}.pt"
-        torch.save(data_list, out_path)
-        print(f"Saved {len(data_list)} graphs to {out_path}")
+            out_path = PROCESSED_DIR / f"{dataset_name}_{split}.pt"
+            torch.save(data_list, out_path)
+            print(f"Saved {len(data_list)} graphs to {out_path}")
 
-        _save_preview_json(
-            data_list,
-            split,
-            max_samples=PREVIEW_SAMPLES,
-            max_values=PREVIEW_VALUES,
-        )
+            _save_preview_json(
+                data_list,
+                dataset_name,
+                split,
+                max_samples=PREVIEW_SAMPLES,
+                max_values=PREVIEW_VALUES,
+            )
 
-        _print_shape_check(data_list, split)
+            _print_shape_check(data_list, dataset_name, split)
 
 
 if __name__ == "__main__":

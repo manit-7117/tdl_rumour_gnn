@@ -34,7 +34,7 @@ upfd_data/
 
 # Model and cache files
 .cache/
-*.pt
+
 
 #random docs
 misc/
