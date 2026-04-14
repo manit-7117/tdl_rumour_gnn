@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 from urllib.error import HTTPError
 
+import numpy as np
 import torch
 from torch_geometric.data import Data
 from torch_geometric.datasets import UPFD
@@ -21,6 +22,7 @@ REQUIRED_RAW_FILES = [
 ]
 PREVIEW_SAMPLES = 3
 TWEET_VEC_HEAD_VALUES = 32
+SPLITS = ("train", "val", "test")
 
 
 def _missing_raw_files(dataset_name):
@@ -35,17 +37,20 @@ def _dataset_output_dir(dataset_name):
     return out_dir
 
 
-def process_upfd_split(dataset_name, split_name):
-    """Load one UPFD split and convert each propagation tree to a Star Graph."""
-    raw_dir, missing_raw = _missing_raw_files(dataset_name)
-    if missing_raw:
-        print("UPFD preflight: missing raw files for local load:")
-        for name in missing_raw:
-            print(f"  - {raw_dir / name}")
-        print("PyG will attempt to download the missing UPFD data.")
+def _split_index_path(dataset_name: str, split_name: str) -> Path:
+    return UPFD_ROOT / dataset_name / "raw" / f"{split_name}_idx.npy"
 
+
+def _load_split_indices(dataset_name: str, split_name: str) -> np.ndarray:
+    path = _split_index_path(dataset_name, split_name)
+    if not path.exists():
+        raise FileNotFoundError(f"Missing split index file: {path}")
+    return np.load(path)
+
+
+def _load_upfd_split(dataset_name, split_name, missing_raw, raw_dir):
     try:
-        dataset = UPFD(
+        return UPFD(
             root=str(UPFD_ROOT),
             name=dataset_name,
             feature="bert",
@@ -66,9 +71,54 @@ def process_upfd_split(dataset_name, split_name):
             ) from exc
         raise
 
+
+def _build_global_user_vocab(dataset_name, split_datasets, split_indices):
+    mapping = {}
+
+    for split_name in SPLITS:
+        dataset = split_datasets[split_name]
+        idx = split_indices[split_name]
+        if len(dataset) != len(idx):
+            raise ValueError(
+                f"{dataset_name}/{split_name}: split index count ({len(idx)}) does not match "
+                f"dataset size ({len(dataset)})."
+            )
+
+        for sample_i, data in enumerate(dataset):
+            graph_id = int(idx[sample_i])
+            num_users = max(int(data.num_nodes) - 1, 0)
+
+            for local_user_idx in range(1, num_users + 1):
+                key = f"{graph_id}:{local_user_idx}"
+                if key not in mapping:
+                    mapping[key] = len(mapping) + 1
+
+    out_dir = _dataset_output_dir(dataset_name)
+    vocab_path = out_dir / f"{dataset_name}_user_vocab.json"
+    payload = {
+        "dataset": dataset_name,
+        "format": "graph_id:local_user_index",
+        "vocab_size": len(mapping),
+        "mapping": mapping,
+    }
+    with vocab_path.open("w", encoding="utf-8") as handle:
+        json.dump(payload, handle, indent=2)
+
+    print(f"Saved global user vocab: {vocab_path} (size={len(mapping)})")
+    return mapping
+
+
+def _convert_split(dataset_name, split_name, dataset, split_idx, user_vocab):
     processed_graphs = []
 
-    for data in dataset:
+    if len(dataset) != len(split_idx):
+        raise ValueError(
+            f"{dataset_name}/{split_name}: split index count ({len(split_idx)}) does not match "
+            f"dataset size ({len(dataset)})."
+        )
+
+    for sample_i, data in enumerate(dataset):
+        graph_id = int(split_idx[sample_i])
         num_nodes = int(data.num_nodes)
         tweet_vec = data.x[0]
 
@@ -77,7 +127,13 @@ def process_upfd_split(dataset_name, split_name):
             edge_index = torch.tensor([[0], [0]], dtype=torch.long)
             edge_attr = torch.tensor([[1.0]], dtype=torch.float)
         else:
-            user_ids = torch.arange(1, num_nodes, dtype=torch.long)
+            remapped_user_ids = []
+            for local_user_idx in range(1, num_nodes):
+                key = f"{graph_id}:{local_user_idx}"
+                if key not in user_vocab:
+                    raise KeyError(f"Missing global user id for key '{key}'")
+                remapped_user_ids.append(user_vocab[key])
+            user_ids = torch.tensor(remapped_user_ids, dtype=torch.long)
 
             degrees = torch.bincount(data.edge_index[0], minlength=num_nodes)
             user_degrees = degrees[1:]
@@ -107,6 +163,7 @@ def process_upfd_split(dataset_name, split_name):
             edge_index=edge_index,
             edge_attr=edge_attr,
             y=data.y,
+            graph_id=torch.tensor([graph_id], dtype=torch.long),
         )
         processed_graphs.append(converted)
 
@@ -120,8 +177,13 @@ def process_upfd_split(dataset_name, split_name):
 
 def _data_to_json_record(data_obj, sample_index):
     tweet_vec = data_obj.tweet_vec.detach().cpu().tolist()
+    graph_id = None
+    if hasattr(data_obj, "graph_id") and data_obj.graph_id is not None:
+        graph_id = int(data_obj.graph_id.view(-1)[0].item())
+
     return {
         "sample_index": sample_index,
+        "graph_id": graph_id,
         "tweet_vec_shape": list(data_obj.tweet_vec.shape),
         "tweet_vec": tweet_vec[:TWEET_VEC_HEAD_VALUES],
         "tweet_vec_head_values": TWEET_VEC_HEAD_VALUES,
@@ -167,7 +229,29 @@ def print_shape_check(dataset_name, split_name, data_list):
 if __name__ == "__main__":
     for dataset_name in ["politifact", "gossipcop"]:
         print(f"\n=== Processing dataset: {dataset_name} ===")
-        for split_name in ["train", "val", "test"]:
-            split_graphs = process_upfd_split(dataset_name, split_name)
+
+        raw_dir, missing_raw = _missing_raw_files(dataset_name)
+        if missing_raw:
+            print("UPFD preflight: missing raw files for local load:")
+            for name in missing_raw:
+                print(f"  - {raw_dir / name}")
+            print("PyG will attempt to download the missing UPFD data.")
+
+        split_datasets = {}
+        split_indices = {}
+        for split_name in SPLITS:
+            split_datasets[split_name] = _load_upfd_split(dataset_name, split_name, missing_raw, raw_dir)
+            split_indices[split_name] = _load_split_indices(dataset_name, split_name)
+
+        user_vocab = _build_global_user_vocab(dataset_name, split_datasets, split_indices)
+
+        for split_name in SPLITS:
+            split_graphs = _convert_split(
+                dataset_name,
+                split_name,
+                split_datasets[split_name],
+                split_indices[split_name],
+                user_vocab,
+            )
             save_json_exports(dataset_name, split_name, split_graphs)
             print_shape_check(dataset_name, split_name, split_graphs)
