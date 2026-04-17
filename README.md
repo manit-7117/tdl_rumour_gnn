@@ -1,49 +1,61 @@
-# RumorGNN Mini Project
+# RumorGNN Mini Project (Twitter15_16 Only)
 
-This project now supports two separate preprocessing pipelines:
+This repository is focused on the Twitter15/Twitter16 rumor detection pipeline.
 
-1. Twitter15/Twitter16 rumor dataset pipeline.
-2. UPFD (FakeNewsNet-derived) pipeline using `torch_geometric.datasets.UPFD`.
+## Twitter-focused project layout
 
-## Current folder layout
+```text
+checkpoint/
+  best_twitter15_full.pt
+  best_twitter15_noedge.pt
+  best_twitter16_full.pt
+  best_twitter16_noedge.pt
 
-### Data folders
+data/
+  twitter15_16/
+    twitter15.train
+    twitter15.dev
+    twitter15.test
+    twitter15_graph.txt
+    twitter16.train
+    twitter16.dev
+    twitter16.test
+    twitter16_graph.txt
 
-- `data/twitter15_16/`: Twitter15/Twitter16 split files and graph files.
-- `data/UPFD/`: UPFD raw and processed cache used by PyG.
+twitter processing/
+  download_dataset.py
+  preprocess.py
+  build_phase2_data.py
+  inspect_phase2_data.py
 
-### Processed output folders
+processed/
+  twitter15_16/
+    twitter15_train.pt
+    twitter15_dev.pt
+    twitter15_test.pt
+    twitter16_train.pt
+    twitter16_dev.pt
+    twitter16_test.pt
+    user_vocab.json
 
-- `processed/twitter15_16/`: joined Twitter JSON files, vocab, `.pt`, and preview JSON.
-- `processed/fakenewsnet/politifact/`: UPFD politifact `.pt`, full JSON, preview JSON.
-- `processed/fakenewsnet/gossipcop/`: UPFD gossipcop `.pt`, full JSON, preview JSON.
-
-### Script folders
-
-- `twitter processing/`
-  - `download_dataset.py`
-  - `preprocess.py`
-  - `build_phase2_data.py`
-  - `inspect_phase2_data.py`
-- `fakenewsnet processing/`
-  - `preprocess_upfd.py`
+models/
+  twitter/
+    model.py
+    train.py
+    evaluate.py
+    sanity_predict.py
+    explain.py
+```
 
 ## Setup
 
-1. Create and activate a virtual environment.
-2. Install base dependencies:
+Create and activate your virtual environment, then install dependencies:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-3. Install SciPy (required by PyG UPFD processing):
-
-```bash
-pip install scipy
-```
-
-## Twitter15/16 workflow
+## Data preparation (Twitter15_16)
 
 Run from project root:
 
@@ -54,23 +66,51 @@ python "twitter processing/build_phase2_data.py"
 python "twitter processing/inspect_phase2_data.py" --pt-file "processed/twitter15_16/twitter15_train.pt" --samples 2
 ```
 
-## UPFD workflow (politifact + gossipcop)
-
-Run from project root:
+Optional processing scope controls:
 
 ```bash
-python "fakenewsnet processing/preprocess_upfd.py"
+python "twitter processing/build_phase2_data.py" --datasets twitter15 twitter16 --splits train dev test
 ```
 
-This script:
+## Training
 
-1. Loads UPFD split data from `data/UPFD/<dataset>/raw`.
-2. Converts tree graphs to your Star Graph format.
-3. Saves `.pt` graph lists for training.
-4. Saves full JSON and preview JSON for inspection.
-5. Processes both datasets (`politifact`, `gossipcop`) across `train`, `val`, `test`.
+Run from `models/twitter`:
 
-## Notes
+```bash
+cd "models/twitter"
+python train.py --dataset twitter15 --epochs 100 --log-every 5
+python train.py --dataset twitter16 --epochs 100 --no-edge-weights
+```
 
-- `.gitignore` excludes large/generated folders: `data/`, `processed/`, and `upfd_data/`.
-- If PyG download links fail, manually place UPFD raw files under `data/UPFD/<dataset>/raw`.
+## Baseline + full-model evaluation
+
+Run from `models/twitter`:
+
+```bash
+cd "models/twitter"
+python evaluate.py --datasets twitter15 twitter16 --epochs 100 --log-every 10
+```
+
+Optional detailed reports:
+
+```bash
+python evaluate.py --datasets twitter15 twitter16 --report
+```
+
+## Sanity prediction checks
+
+Run from `models/twitter`:
+
+```bash
+cd "models/twitter"
+python sanity_predict.py --dataset twitter16 --split test --num-samples 8 --variant auto
+```
+
+## Explanation / attention demo
+
+Run from `models/twitter`:
+
+```bash
+cd "models/twitter"
+python explain.py --dataset twitter15 --split test --demo-index 42 --checkpoint "checkpoint/best_twitter15_full.pt"
+```
