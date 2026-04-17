@@ -1,3 +1,7 @@
 torch
 torch-geometric
 transformers
+torch-scatter
+scikit-learn
+networkx
+matplotlib
