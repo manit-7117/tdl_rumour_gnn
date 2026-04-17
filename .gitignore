@@ -38,3 +38,12 @@ upfd_data/
 
 #random docs
 misc/
+
+# FakeNewsNet-related content (keep this repo focused on Twitter 15_16)
+fakenewsnet processing/
+processed/fakenewsnet/
+models/fakenewsnet/
+checkpoint/fakenewsnet/
+prompts/1fakenewsnet.txt
+**/fakenewsnet/
+**/fakenewnet/
