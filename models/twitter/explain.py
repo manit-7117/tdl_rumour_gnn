@@ -103,6 +103,54 @@ def extract_attention(model, data, device, variant="full"):
     return scores, tweet_score, user_scores, logits.detach().cpu()
 
 
+def explain_alpha_computation(model, data, device, variant="full"):
+    d = _prep_single_graph(data, device)
+
+    if variant == "noedge":
+        d.edge_attr = torch.ones_like(d.edge_attr)
+
+    with torch.no_grad():
+        tweet_vec = d.tweet_vec
+        if tweet_vec.dim() == 1:
+            tweet_vec = tweet_vec.view(-1, 768)
+
+        u = model.user_proj(model.user_emb(d.user_ids))
+        t = model.tweet_proj(tweet_vec)
+        x = model._assemble_node_features(t, u, d)
+        x = model._run_gnn(x, d.edge_index, d.edge_attr)
+
+        # In single-graph explain mode, graph-wise softmax is equivalent to softmax over all nodes.
+        raw = model.pool_attn(x).squeeze(-1)
+        alpha = torch.softmax(raw, dim=0)
+
+    raw_cpu = raw.detach().cpu()
+    alpha_cpu = alpha.detach().cpu()
+
+    print("\nHow alpha is computed in RumorGNN:")
+    print("1) After GAT layers, each node has embedding x_i in R^256.")
+    print("2) A linear scorer produces raw attention logit: raw_i = w^T x_i + b.")
+    print("3) Node weights are normalized with graph-wise softmax:")
+    print("   alpha_i = exp(raw_i) / sum_j exp(raw_j)")
+    print("4) Graph embedding is weighted sum: g = sum_i alpha_i * x_i")
+    print(f"Check: sum(alpha) = {float(alpha_cpu.sum().item()):.6f}")
+
+    print("\nPer-node raw logits and alpha (top 5 by alpha):")
+    order = torch.argsort(alpha_cpu, descending=True)
+    k = min(5, int(order.numel()))
+    for rank in range(k):
+        node_i = int(order[rank].item())
+        if node_i == 0:
+            node_name = "tweet"
+        else:
+            uid_idx = int(data.user_ids[node_i - 1].item())
+            node_name = f"user[{uid_idx}]"
+
+        print(
+            f"{rank + 1}. node={node_name:<14} | raw={float(raw_cpu[node_i].item()): .4f} | "
+            f"alpha={float(alpha_cpu[node_i].item()):.4f}"
+        )
+
+
 def rank_users(data, user_scores, vocab_inv, top_k=5):
     print("\nTop users by attention:")
     if user_scores.numel() == 0:
@@ -291,6 +339,8 @@ def main():
         device,
         variant=variant,
     )
+
+    explain_alpha_computation(model, demo, device, variant=variant)
 
     print(f"\nDemo sample index: {args.demo_index}")
     print(f"Tweet attention score: {tweet_score:.4f}")
