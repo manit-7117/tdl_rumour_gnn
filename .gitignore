@@ -35,5 +35,12 @@ upfd_data/
 # Model and cache files
 .cache/
 
+
 #random docs
 misc/
+
+# FakeNewsNet-related content (keep this repo focused on Twitter 15_16)
+fakenewsnet processing/
+processed/fakenewsnet/
+models/fakenewsnet/
+checkpoint/fakenewsnet/
