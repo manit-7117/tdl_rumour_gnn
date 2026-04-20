@@ -91,6 +91,13 @@ cd "models/twitter"
 python evaluate.py --datasets twitter15 twitter16 --epochs 100 --log-every 10
 ```
 
+This run saves:
+
+- model checkpoints in `checkpoint/eval/`
+- training convergence curves in `checkpoint/eval/plots/`
+- confusion matrix heatmaps in `checkpoint/eval/plots/`
+- baseline comparative bar chart in `checkpoint/eval/plots/baseline_comparative_macro_f1.png`
+
 Optional detailed reports:
 
 ```bash
@@ -112,5 +119,13 @@ Run from `models/twitter`:
 
 ```bash
 cd "models/twitter"
-python explain.py --dataset twitter15 --split test --demo-index 42 --checkpoint "checkpoint/best_twitter15_full.pt"
+python explain.py --split test --demo-index 42
 ```
+
+Notes:
+
+- If `--dataset` is omitted, the script runs for both `twitter15` and `twitter16`.
+- You can still run a single dataset with `--dataset twitter15` or `--dataset twitter16`.
+- XAI topology PNGs are saved to `checkpoint/eval/plots/` as:
+  - `xai_topology_graph_twitter15.png`
+  - `xai_topology_graph_twitter16.png`

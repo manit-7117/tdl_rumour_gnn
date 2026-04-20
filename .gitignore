@@ -47,3 +47,5 @@ checkpoint/fakenewsnet/
 prompts/1fakenewsnet.txt
 **/fakenewsnet/
 **/fakenewnet/
+
+/scripts

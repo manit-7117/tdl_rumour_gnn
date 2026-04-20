@@ -17,14 +17,35 @@ from model import RumorGNN
 
 LABEL_NAMES = ["true", "false", "unverified", "non-rumor"]
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+XAI_PLOT_DIR = PROJECT_ROOT / "checkpoint" / "eval" / "plots"
 
 
 def parse_args():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--dataset", choices=["twitter15", "twitter16"], default="twitter15")
+    parser.add_argument(
+        "--dataset",
+        choices=["twitter15", "twitter16"],
+        default=None,
+        help="Single dataset to explain. If omitted, both twitter15 and twitter16 are processed.",
+    )
+    parser.add_argument(
+        "--datasets",
+        nargs="+",
+        choices=["twitter15", "twitter16"],
+        default=None,
+        help="Optional list of datasets to explain in one run.",
+    )
     parser.add_argument("--split", choices=["train", "dev", "test"], default="test")
     parser.add_argument("--demo-index", type=int, default=42)
-    parser.add_argument("--checkpoint", type=str, default="checkpoint/best.pt")
+    parser.add_argument(
+        "--checkpoint",
+        type=str,
+        default="",
+        help=(
+            "Checkpoint path. Optional. Supports '{dataset}' placeholder for multi-dataset runs. "
+            "If omitted, tries checkpoint/best_<dataset>_full.pt then checkpoint/best.pt."
+        ),
+    )
     parser.add_argument("--seed", type=int, default=42)
     return parser.parse_args()
 
@@ -34,6 +55,33 @@ def resolve_path(path_str: str) -> Path:
     if not path.is_absolute():
         path = PROJECT_ROOT / path
     return path
+
+
+def _select_datasets(args) -> list[str]:
+    if args.datasets:
+        return args.datasets
+    if args.dataset:
+        return [args.dataset]
+    return ["twitter15", "twitter16"]
+
+
+def _resolve_checkpoint_for_dataset(dataset: str, checkpoint_arg: str) -> Path:
+    if checkpoint_arg:
+        rendered = checkpoint_arg.format(dataset=dataset)
+        path = resolve_path(rendered)
+        if path.exists():
+            return path
+        raise FileNotFoundError(f"Checkpoint not found for {dataset}: {path}")
+
+    candidates = [
+        PROJECT_ROOT / "checkpoint" / f"best_{dataset}_full.pt",
+        PROJECT_ROOT / "checkpoint" / "best.pt",
+    ]
+    for path in candidates:
+        if path.exists():
+            return path
+    joined = "\n".join(str(p) for p in candidates)
+    raise FileNotFoundError(f"Could not find checkpoint for {dataset}. Checked:\n{joined}")
 
 
 def resolve_processed_file(filename: str) -> Path:
@@ -175,7 +223,20 @@ def rank_users(data, user_scores, vocab_inv, top_k=5):
         print(f"{rank + 1}. user={uid_str} (id={uid_idx}) | alpha={alpha:.4f} | user->tweet_w={edge_w:.4f}")
 
 
-def plot_explanation(data, scores, vocab_inv, pred_label):
+def _star_layout(total_nodes: int) -> dict[int, tuple[float, float]]:
+    pos = {0: (0.0, 0.0)}
+    n_users = total_nodes - 1
+    if n_users <= 0:
+        return pos
+
+    angles = np.linspace(0.0, 2.0 * np.pi, n_users, endpoint=False)
+    radius = 1.0
+    for i, theta in enumerate(angles, start=1):
+        pos[i] = (radius * float(np.cos(theta)), radius * float(np.sin(theta)))
+    return pos
+
+
+def plot_explanation(data, scores, vocab_inv, pred_label, dataset: str):
     total_nodes = 1 + int(data.user_ids.numel())
     g = nx.Graph()
 
@@ -187,10 +248,25 @@ def plot_explanation(data, scores, vocab_inv, pred_label):
     values = scores.numpy()
     vmin, vmax = float(values.min()), float(values.max())
     spread = max(vmax - vmin, 1e-8)
-    sizes = 200.0 + 1400.0 * ((values - vmin) / spread)
+    sizes = 260.0 + 1700.0 * ((values - vmin) / spread)
 
-    pos = nx.spring_layout(g, seed=7)
+    pos = _star_layout(total_nodes)
     fig, ax = plt.subplots(figsize=(10, 8))
+
+    top_nodes = np.argsort(values)[::-1][: min(4, total_nodes)]
+    for node_i in top_nodes:
+        glow_size = float(sizes[int(node_i)] * 2.3)
+        nx.draw_networkx_nodes(
+            g,
+            pos,
+            nodelist=[int(node_i)],
+            node_size=[glow_size],
+            node_color="#ffd54f",
+            alpha=0.25,
+            linewidths=0.0,
+            ax=ax,
+        )
+
     nodes = nx.draw_networkx_nodes(
         g,
         pos,
@@ -201,11 +277,10 @@ def plot_explanation(data, scores, vocab_inv, pred_label):
         vmax=vmax,
         ax=ax,
     )
-    nx.draw_networkx_edges(g, pos, alpha=0.4, width=1.2, ax=ax)
+    nx.draw_networkx_edges(g, pos, alpha=0.5, width=1.25, edge_color="#616161", ax=ax)
 
-    top_nodes = np.argsort(values)[::-1][: min(3, total_nodes)]
     label_map = {}
-    for node_i in top_nodes:
+    for node_i in np.argsort(values)[::-1][: min(4, total_nodes)]:
         node_i = int(node_i)
         if node_i == 0:
             name = "tweet"
@@ -214,13 +289,14 @@ def plot_explanation(data, scores, vocab_inv, pred_label):
             name = vocab_inv.get(uid_idx, f"u:{uid_idx}")
         label_map[node_i] = f"{name}\nα={values[node_i]:.3f}"
 
-    nx.draw_networkx_labels(g, pos, labels=label_map, font_size=8, ax=ax)
+    nx.draw_networkx_labels(g, pos, labels=label_map, font_size=8, font_weight="bold", ax=ax)
     cbar = plt.colorbar(nodes, ax=ax)
     cbar.set_label("Attention alpha")
-    ax.set_title(f"Prediction: {pred_label}")
+    ax.set_title(f"XAI Topology Star Graph | Prediction: {pred_label}")
     ax.set_axis_off()
 
-    out_path = PROJECT_ROOT / "explanation.png"
+    XAI_PLOT_DIR.mkdir(parents=True, exist_ok=True)
+    out_path = XAI_PLOT_DIR / f"xai_topology_graph_{dataset}.png"
     plt.tight_layout()
     plt.savefig(out_path, dpi=150)
     plt.close(fig)
@@ -316,40 +392,39 @@ def main():
     args = parse_args()
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    checkpoint_path = resolve_path(args.checkpoint)
-    if not checkpoint_path.exists():
-        raise FileNotFoundError(f"Checkpoint not found: {checkpoint_path}")
-
     vocab_inv = load_vocab_inv()
-    test_data = load_test_data(args.dataset, args.split)
+    for dataset in _select_datasets(args):
+        checkpoint_path = _resolve_checkpoint_for_dataset(dataset, args.checkpoint)
+        test_data = load_test_data(dataset, args.split)
 
-    if args.demo_index < 0 or args.demo_index >= len(test_data):
-        raise IndexError(f"demo-index {args.demo_index} is out of range for {args.dataset}_{args.split}")
+        if args.demo_index < 0 or args.demo_index >= len(test_data):
+            raise IndexError(f"demo-index {args.demo_index} is out of range for {dataset}_{args.split}")
 
-    model, variant = load_model_and_variant(checkpoint_path, vocab_inv, device)
+        model, variant = load_model_and_variant(checkpoint_path, vocab_inv, device)
 
-    print(f"Loaded checkpoint: {checkpoint_path}")
-    print(f"Detected checkpoint variant: {variant}")
-    print(f"Dataset: {args.dataset}_{args.split} | samples={len(test_data)}")
+        print("\n" + "=" * 72)
+        print(f"Loaded checkpoint: {checkpoint_path}")
+        print(f"Detected checkpoint variant: {variant}")
+        print(f"Dataset: {dataset}_{args.split} | samples={len(test_data)}")
 
-    demo = test_data[args.demo_index]
-    scores, tweet_score, user_scores, logits = extract_attention(
-        model,
-        demo,
-        device,
-        variant=variant,
-    )
+        demo = test_data[args.demo_index]
+        scores, tweet_score, user_scores, logits = extract_attention(
+            model,
+            demo,
+            device,
+            variant=variant,
+        )
 
-    explain_alpha_computation(model, demo, device, variant=variant)
+        explain_alpha_computation(model, demo, device, variant=variant)
 
-    print(f"\nDemo sample index: {args.demo_index}")
-    print(f"Tweet attention score: {tweet_score:.4f}")
-    rank_users(demo, user_scores, vocab_inv, top_k=5)
+        print(f"\nDemo sample index: {args.demo_index}")
+        print(f"Tweet attention score: {tweet_score:.4f}")
+        rank_users(demo, user_scores, vocab_inv, top_k=10)
 
-    pred_label = generate_explanation(demo, scores, logits, vocab_inv)
-    plot_explanation(demo, scores, vocab_inv, pred_label)
+        pred_label = generate_explanation(demo, scores, logits, vocab_inv)
+        plot_explanation(demo, scores, vocab_inv, pred_label, dataset=dataset)
 
-    faithfulness_test(model, test_data, device, variant=variant, seed=args.seed)
+        faithfulness_test(model, test_data, device, variant=variant, seed=args.seed)
 
 
 if __name__ == "__main__":

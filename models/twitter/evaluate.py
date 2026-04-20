@@ -3,11 +3,14 @@ import copy
 import json
 from pathlib import Path
 
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from sklearn.metrics import classification_report, f1_score
+from sklearn.metrics import classification_report, confusion_matrix, f1_score
 from sklearn.utils.class_weight import compute_class_weight
 from torch_geometric.loader import DataLoader
 from torch_geometric.nn import GCNConv
@@ -21,6 +24,114 @@ CLASS_IDS = np.array([0, 1, 2, 3])
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 CHECKPOINT_DIR = PROJECT_ROOT / "checkpoint" / "eval"
+PLOT_DIR = CHECKPOINT_DIR / "plots"
+
+
+def _slugify(name: str) -> str:
+    return name.lower().replace(" ", "_")
+
+
+def plot_training_convergence(history: dict, dataset: str, model_name: str):
+    epochs = np.arange(1, len(history["train_loss"]) + 1)
+    fig, ax_loss = plt.subplots(figsize=(9, 5))
+
+    ax_loss.plot(epochs, history["train_loss"], color="#1f77b4", linewidth=2.0, label="Training Loss")
+    ax_loss.set_xlabel("Epoch")
+    ax_loss.set_ylabel("Training Loss", color="#1f77b4")
+    ax_loss.tick_params(axis="y", labelcolor="#1f77b4")
+    ax_loss.grid(alpha=0.25)
+
+    ax_f1 = ax_loss.twinx()
+    ax_f1.plot(epochs, history["val_f1"], color="#d62728", linewidth=2.0, label="Validation Macro F1")
+    ax_f1.set_ylabel("Validation Macro F1", color="#d62728")
+    ax_f1.tick_params(axis="y", labelcolor="#d62728")
+
+    lines_a, labels_a = ax_loss.get_legend_handles_labels()
+    lines_b, labels_b = ax_f1.get_legend_handles_labels()
+    ax_loss.legend(lines_a + lines_b, labels_a + labels_b, loc="best")
+
+    ax_loss.set_title(f"Training Convergence: {model_name} on {dataset}")
+    fig.tight_layout()
+
+    PLOT_DIR.mkdir(parents=True, exist_ok=True)
+    out_path = PLOT_DIR / f"{dataset}_{_slugify(model_name)}_convergence.png"
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+    print(f"Saved convergence curve: {out_path}")
+
+
+def plot_confusion_matrix_heatmap(y_true, y_pred, dataset: str, model_name: str):
+    cm = confusion_matrix(y_true, y_pred, labels=[0, 1, 2, 3])
+
+    fig, ax = plt.subplots(figsize=(6.8, 5.8))
+    im = ax.imshow(cm, cmap="Blues")
+    cbar = fig.colorbar(im, ax=ax)
+    cbar.set_label("Count")
+
+    ax.set_xticks(np.arange(len(TARGET_NAMES)))
+    ax.set_yticks(np.arange(len(TARGET_NAMES)))
+    ax.set_xticklabels(TARGET_NAMES, rotation=25, ha="right")
+    ax.set_yticklabels(TARGET_NAMES)
+    ax.set_xlabel("Predicted label")
+    ax.set_ylabel("True label")
+    ax.set_title(f"Confusion Matrix: {model_name} on {dataset}")
+
+    threshold = cm.max() / 2.0 if cm.size else 0.0
+    for i in range(cm.shape[0]):
+        for j in range(cm.shape[1]):
+            value = int(cm[i, j])
+            color = "white" if value > threshold else "black"
+            ax.text(j, i, str(value), ha="center", va="center", color=color, fontsize=10)
+
+    fig.tight_layout()
+    PLOT_DIR.mkdir(parents=True, exist_ok=True)
+    out_path = PLOT_DIR / f"{dataset}_{_slugify(model_name)}_confusion_matrix.png"
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+    print(f"Saved confusion matrix heatmap: {out_path}")
+
+
+def plot_baseline_comparison(results: dict, datasets: list[str]):
+    model_names = list(results.keys())
+    if not model_names:
+        return
+
+    x = np.arange(len(model_names), dtype=float)
+    n_sets = max(len(datasets), 1)
+    width = 0.8 / n_sets
+
+    fig, ax = plt.subplots(figsize=(10, 5.8))
+
+    for idx, dataset in enumerate(datasets):
+        offsets = x + (idx - (n_sets - 1) / 2.0) * width
+        vals = [results[name].get(dataset, np.nan) for name in model_names]
+        bars = ax.bar(offsets, vals, width=width, label=dataset)
+
+        for bar, val in zip(bars, vals):
+            if isinstance(val, float) and np.isfinite(val):
+                ax.text(
+                    bar.get_x() + bar.get_width() / 2.0,
+                    bar.get_height() + 0.01,
+                    f"{val:.3f}",
+                    ha="center",
+                    va="bottom",
+                    fontsize=8,
+                )
+
+    ax.set_xticks(x)
+    ax.set_xticklabels(model_names, rotation=15, ha="right")
+    ax.set_ylim(0.0, 1.05)
+    ax.set_ylabel("Test Macro F1")
+    ax.set_title("Baseline Comparative Bar Chart (BERT / BiLSTM / GCN / RumorGNN)")
+    ax.grid(axis="y", alpha=0.25)
+    ax.legend()
+    fig.tight_layout()
+
+    PLOT_DIR.mkdir(parents=True, exist_ok=True)
+    out_path = PLOT_DIR / "baseline_comparative_macro_f1.png"
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+    print(f"Saved baseline comparative chart: {out_path}")
 
 
 def resolve_processed_file(filename: str) -> Path:
@@ -271,12 +382,15 @@ def fit_model(
     best_val_f1 = -1.0
     best_epoch = -1
     best_state = None
+    history = {"train_loss": [], "val_f1": []}
 
     for epoch in range(1, epochs + 1):
         avg_loss = train_one_epoch(model, train_loader, criterion, optimizer, device)
 
         y_true, y_pred = _predict(model, val_loader, device)
         val_f1 = f1_score(y_true, y_pred, average="macro", zero_division=0)
+        history["train_loss"].append(float(avg_loss))
+        history["val_f1"].append(float(val_f1))
         scheduler.step(val_f1)
 
         is_best = val_f1 > best_val_f1
@@ -306,7 +420,7 @@ def fit_model(
         raise RuntimeError("Training completed without selecting a best checkpoint.")
 
     model.load_state_dict(best_state["model_state_dict"])
-    return best_val_f1, best_epoch, best_state
+    return best_val_f1, best_epoch, best_state, history
 
 
 def run_single_experiment(
@@ -323,7 +437,7 @@ def run_single_experiment(
     train_loader, val_loader, test_loader, class_weights = get_dataset_loaders(dataset)
 
     model = model_builder(num_users).to(device)
-    best_val_f1, best_epoch, best_state = fit_model(
+    best_val_f1, best_epoch, best_state, history = fit_model(
         model,
         train_loader,
         val_loader,
@@ -332,12 +446,26 @@ def run_single_experiment(
         epochs,
         log_every,
     )
+    plot_training_convergence(history, dataset=dataset, model_name=name)
 
+    y_true_test, y_pred_test = _predict(model, test_loader, device)
     if print_report:
         print("\nTest classification report:")
+        print(
+            classification_report(
+                y_true_test,
+                y_pred_test,
+                labels=[0, 1, 2, 3],
+                target_names=TARGET_NAMES,
+                digits=4,
+                zero_division=0,
+            )
+        )
     else:
         print("\nTest evaluation:")
-    test_f1 = full_eval(model, test_loader, device, print_report=print_report)
+
+    test_f1 = f1_score(y_true_test, y_pred_test, average="macro", zero_division=0)
+    plot_confusion_matrix_heatmap(y_true_test, y_pred_test, dataset=dataset, model_name=name)
     if not print_report:
         # Keep headline compact when reports are disabled.
         print("(classification_report suppressed; pass --report to enable)")
@@ -432,6 +560,8 @@ def main():
                 print_report=args.report,
             )
             results[name][dataset] = test_f1
+
+    plot_baseline_comparison(results, datasets)
 
     CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
     results_path = CHECKPOINT_DIR / "results_summary.json"
